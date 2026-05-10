@@ -1,0 +1,19 @@
+Time resolution is 1 ps
+
+==================================================
+ BẮT ĐẦU TEST PIPELINE MÃ HÓA (4 BLOCKS LIÊN TỤC)
+==================================================
+ -> [OK] Mo rong khoa xong. Bat dau bom du lieu vao Pipeline...
+    [IN] Dang day Plaintext [0] vao mach...
+    [IN] Dang day Plaintext [1] vao mach...
+    [IN] Dang day Plaintext [2] vao mach...
+    [IN] Dang day Plaintext [3] vao mach...
+ -> [PASS] Block Ciphertext [0] CHINH XAC: 681edf34d206965e86b3e94f536e4246
+ -> [PASS] Block Ciphertext [1] CHINH XAC: 09f52905937b1b19884160dae0682c7a
+ -> [PASS] Block Ciphertext [2] CHINH XAC: 10c8c45c356518223bb21d3934c74c51
+ -> [PASS] Block Ciphertext [3] CHINH XAC: 3b1e212c8b5209ef7984c89e4d066841
+==================================================
+ HOÀN TẤT TEST PIPELINE (THROUGHPUT: 1 BLOCK/CLOCK)
+==================================================
+
+$finish called at time : 806 ns : File "E:/CE433/Project_Soc/TB/tb_sm4.v" Line 136

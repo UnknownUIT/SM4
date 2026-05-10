@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SM4 FPGA</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;padding:24px}
+.wrap{max-width:640px;margin:0 auto}
+h1{font-size:24px;font-weight:600;margin-bottom:4px}
+.sub{color:#64748b;font-size:14px;margin-bottom:32px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#0d2137;border:1px solid #1e3a5f;
+      border-radius:20px;padding:4px 12px;font-size:12px;color:#38bdf8;margin-bottom:24px}
+.dot{width:7px;height:7px;border-radius:50%;background:#22c55e;animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.section{background:#1e293b;border-radius:12px;padding:24px;margin-bottom:16px}
+.section-title{font-size:12px;font-weight:600;color:#64748b;letter-spacing:.08em;
+               text-transform:uppercase;margin-bottom:16px}
+.field{margin-bottom:16px}
+label{display:block;font-size:13px;color:#94a3b8;margin-bottom:6px}
+input,textarea{width:100%;padding:11px 14px;border-radius:8px;border:1.5px solid #334155;
+             background:#0f172a;color:#e2e8f0;font-family:'Consolas',monospace;font-size:14px;
+             outline:none;transition:border .15s}
+textarea{resize:vertical; line-height: 1.5;}
+input:focus,textarea:focus{border-color:#6366f1}
+input::placeholder,textarea::placeholder{color:#334155}
+.mode-row{display:flex;gap:10px}
+.mode-btn{flex:1;padding:10px;border-radius:8px;border:1.5px solid #334155;
+          background:#0f172a;color:#94a3b8;font-size:14px;cursor:pointer;transition:all .15s;text-align:center}
+.mode-btn.active{border-color:#6366f1;background:#1e1b4b;color:#a5b4fc;font-weight:500}
+.run-btn{width:100%;padding:14px;border-radius:10px;border:none;background:#6366f1;
+         color:#fff;font-size:16px;font-weight:600;cursor:pointer;margin-top:8px;
+         transition:background .15s;display:flex;align-items:center;justify-content:center;gap:10px}
+.run-btn:hover{background:#4f46e5}
+.run-btn:disabled{background:#1e293b;color:#475569;cursor:not-allowed}
+.spinner{width:18px;height:18px;border:2.5px solid #6366f1;border-top-color:transparent;
+         border-radius:50%;animation:spin .6s linear infinite;display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.result{margin-top:16px;display:none}
+.result-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.result-tag{font-size:12px;font-weight:600;padding:3px 12px;border-radius:20px}
+.tag-enc{background:#064e3b;color:#34d399}
+.tag-dec{background:#1e3a5f;color:#60a5fa}
+.copy-btn{font-size:12px;color:#64748b;background:none;border:none;cursor:pointer;padding:4px 8px;
+          border-radius:4px;transition:color .15s}
+.copy-btn:hover{color:#e2e8f0}
+.result-value{background:#0f172a;border:1px solid #1e3a5f;border-radius:8px;padding:16px;
+              font-family:'Consolas',monospace;font-size:16px;letter-spacing:.05em;
+              color:#34d399;word-break:break-all;line-height:1.6;white-space:pre-wrap}
+.result-value.error{color:#f87171;border-color:#3d1515}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SM4 FPGA Demo</h1>
+  <p class="sub">Hardware Implementation on Zynq KV260</p>
+  <div class="chip"><span class="dot"></span> SM4 IP Core is running</div>
+
+  <div class="section">
+    <div class="section-title">Configuration</div>
+    <div class="field">
+      <label>Operation Mode</label>
+      <div class="mode-row">
+        <div class="mode-btn active" id="btn-enc" onclick="setMode('e')">Encrypt</div>
+        <div class="mode-btn" id="btn-dec" onclick="setMode('d')">Decrypt</div>
+      </div>
+    </div>
+    <div class="field">
+      <label>Plaintext Format</label>
+      <div class="mode-row">
+        <div class="mode-btn active" id="fmt-text" onclick="setFormat('text')">Text</div>
+        <div class="mode-btn" id="fmt-hex" onclick="setFormat('hex')">Hexadecimal</div>
+      </div>
+    </div>
+    <div class="field">
+      <label>Key (16 bytes = 32 hex characters)</label>
+      <input id="key" type="text" maxlength="32" value="0123456789ABCDEFFEDCBA9876543210" oninput="this.value=this.value.toUpperCase()">
+    </div>
+    <div class="field">
+      <label id="input-label">Plaintext</label>
+      <textarea id="pt" rows="5" placeholder="Enter content here..."></textarea>
+    </div>
+    <button class="run-btn" id="run-btn" onclick="runSM4()">
+      <div class="spinner" id="spinner"></div>
+      <span id="run-text">Run on FPGA</span>
+    </button>
+  </div>
+
+  <div class="result" id="result">
+    <div class="section">
+      <div class="result-header">
+        <span class="result-tag" id="result-tag">CIPHERTEXT</span>
+        <button class="copy-btn" onclick="copyResult()">Copy</button>
+      </div>
+      <div class="result-value" id="result-value"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let mode = 'e';
+let format = 'text';
+
+function updateUI() {
+  document.getElementById('btn-enc').className = 'mode-btn' + (mode==='e'?' active':'');
+  document.getElementById('btn-dec').className = 'mode-btn' + (mode==='d'?' active':'');
+  document.getElementById('fmt-text').className = 'mode-btn' + (format==='text'?' active':'');
+  document.getElementById('fmt-hex').className = 'mode-btn' + (format==='hex'?' active':'');
+
+  const label = document.getElementById('input-label');
+  const textarea = document.getElementById('pt');
+
+  if(mode === 'e') {
+    label.textContent = `Input Plaintext (${format === 'text' ? 'Text' : 'Hex String'})`;
+    textarea.placeholder = format === 'text' ? "Hello, this is an SM4 test..." : "0123456789ABCDEF...";
+  } else {
+    label.textContent = 'Input Ciphertext (Must be a Hex string, length divisible by 32)';
+    textarea.placeholder = "Example: 681EDF34D206965E86B3E94F536E4246...";
+  }
+}
+
+function setMode(m) { mode = m; updateUI(); }
+function setFormat(f) { format = f; updateUI(); }
+
+// Initialize UI
+updateUI();
+
+async function runSM4() {
+  const key = document.getElementById('key').value.trim().toUpperCase();
+  const textInput = document.getElementById('pt').value;
+  
+  const btn = document.getElementById('run-btn');
+  const spin = document.getElementById('spinner');
+  const txt  = document.getElementById('run-text');
+  const res  = document.getElementById('result');
+  const val  = document.getElementById('result-value');
+  const tag  = document.getElementById('result-tag');
+
+  if (!/^[0-9A-F]{32}$/.test(key)) { alert('Key must be exactly 32 hex characters!'); return; }
+  if (textInput.trim() === '') { alert('Please enter input data!'); return; }
+
+  if (mode === 'd') {
+      const cleanHex = textInput.replace(/\s/g, '').replace(/\n/g, '').toUpperCase();
+      if (!/^[0-9A-F]+$/.test(cleanHex) || cleanHex.length % 32 !== 0) {
+          alert('Error: Ciphertext to decrypt must be a Hex string and its length must be a multiple of 32!'); return;
+      }
+  }
+
+  btn.disabled = true;
+  spin.style.display = 'block';
+  txt.textContent = 'Processing...';
+
+  try {
+    const r = await fetch('/api/sm4', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({key: key, text: textInput, mode: mode, format: format})
+    });
+    const d = await r.json();
+    res.style.display = 'block';
+
+    if (d.error) {
+      val.className = 'result-value error';
+      val.textContent = d.error;
+      tag.className = 'result-tag';
+      tag.textContent = 'ERROR';
+    } else {
+      val.className = 'result-value';
+      val.textContent = d.result; 
+      tag.className = 'result-tag ' + (mode==='e' ? 'tag-enc' : 'tag-dec');
+      tag.textContent = mode === 'e' ? 'CIPHERTEXT (HEX)' : `PLAINTEXT (${format.toUpperCase()})`;
+    }
+  } catch(e) {
+    res.style.display = 'block';
+    val.className = 'result-value error';
+    val.textContent = 'Cannot connect to server';
+  }
+
+  btn.disabled = false;
+  spin.style.display = 'none';
+  txt.textContent = 'Run on FPGA';
+}
+
+function copyResult() {
+  const txt = document.getElementById('result-value').textContent;
+  if (!txt) return;
+
+  const showCopied = () => {
+    const btn = document.querySelector('.copy-btn');
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy', 1500);
+  };
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(txt).then(showCopied).catch(() => fallbackCopy(txt, showCopied));
+  } else {
+    fallbackCopy(txt, showCopied);
+  }
+}
+
+function fallbackCopy(text, successCallback) {
+  const textArea = document.createElement("textarea");
+  textArea.value = text;
+  
+  textArea.style.position = "fixed";
+  textArea.style.top = "0";
+  textArea.style.left = "0";
+  textArea.style.opacity = "0";
+  
+  document.body.appendChild(textArea);
+  textArea.focus();
+  textArea.select();
+
+  try {
+    const successful = document.execCommand('copy');
+    if (successful) successCallback();
+    else alert('Your browser does not support automatic copying.');
+  } catch (err) {
+    alert('An error occurred while copying!');
+  }
+  
+  document.body.removeChild(textArea);
+}
+</script>
+</body>
+</html>
